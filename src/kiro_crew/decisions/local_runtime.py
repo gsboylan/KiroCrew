@@ -104,8 +104,8 @@ STOP_GRACE_SECS = 10
 UV_TIMEOUT_SECS = 1800
 #: How often a running install checks whether it has been told to stop.
 RUN_POLL_SECS = 0.5
-#: The PyTorch CPU-only wheel index (Linux); other platforms' PyPI torch is CPU.
-TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cpu"
+#: The PyTorch CUDA wheel index (Linux); other platforms' PyPI torch is CPU.
+TORCH_CPU_INDEX = "https://download.pytorch.org/whl/cu130"
 #: Python every lock was resolved and served with.
 ENV_PYTHON = "3.12"
 

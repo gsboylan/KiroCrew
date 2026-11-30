@@ -179,7 +179,7 @@ args = parser.parse_args()
 
 # Only the English checkpoint is downloaded; a Router naming the others would
 # reach for the network the first time a request routed to one.
-router = Router(models={"english": args.weights}, device="cpu", max_loaded=1)
+router = Router(models={"english": args.weights}, device="cuda", max_loaded=1)
 router.preload(["english"])
 app = create_app(router)
 
