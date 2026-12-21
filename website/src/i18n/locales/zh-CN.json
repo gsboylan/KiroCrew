@@ -7367,6 +7367,7 @@
       "conductor_mode_recap_stuck_many": "{{names}}卡住了",
       "conductor_mode_recap_gone_quiet_one": "{{names}}没有动静了",
       "conductor_mode_recap_gone_quiet_many": "{{names}}没有动静了",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}} 个子会话",
       "conductor_mode_done_line_approval": "完成标准：你批准结果。",
       "conductor_mode_done_line_merged_other": "当全部 {{count}} 个 PR 合并后完成。",
       "conductor_mode_done_line_merged_rest_other": "当全部 {{count}} 个 PR 合并且你批准其余部分后完成。",

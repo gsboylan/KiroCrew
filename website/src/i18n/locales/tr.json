@@ -4103,6 +4103,8 @@
       "conductor_mode_recap_main_chat": "size bir soru",
       "conductor_mode_recap_quiet": "{{head}}.",
       "conductor_mode_recap_running": "{{head}}; {{n}} çalışıyor.",
+      "conductor_mode_recap_running_children_one": "{{running}} + {{count}} alt oturum",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}} alt oturum",
       "conductor_mode_recap_stuck_many": "{{names}} takıldı",
       "conductor_mode_recap_stuck_one": "{{names}} takıldı",
       "conductor_mode_recap_title": "Özet",

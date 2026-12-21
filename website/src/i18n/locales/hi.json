@@ -7494,6 +7494,8 @@
       "conductor_mode_recap_stuck_many": "{{names}} अटके हैं",
       "conductor_mode_recap_gone_quiet_one": "{{names}} शांत हो गया है",
       "conductor_mode_recap_gone_quiet_many": "{{names}} शांत हो गए हैं",
+      "conductor_mode_recap_running_children_one": "{{running}} + {{count}} चाइल्ड सत्र",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}} चाइल्ड सत्र",
       "conductor_mode_done_line_approval": "नतीजे को तुम्हारी मंज़ूरी मिलने पर पूरा होगा।",
       "conductor_mode_done_line_merged_one": "{{count}} PR मर्ज होने पर पूरा होगा।",
       "conductor_mode_done_line_merged_rest_one": "{{count}} PR मर्ज होने और बाकी को तुम्हारी मंज़ूरी मिलने पर पूरा होगा।",

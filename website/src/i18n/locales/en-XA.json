@@ -7549,6 +7549,8 @@
       "conductor_mode_recap_stuck_many": "[{{names}} àŕè şţùçķ ···············]",
       "conductor_mode_recap_gone_quiet_one": "[{{names}} ĥàş ğøñè ǫùìèţ ··············]",
       "conductor_mode_recap_gone_quiet_many": "[{{names}} ĥàṽè ğøñè ǫùìèţ ··············]",
+      "conductor_mode_recap_running_children_one": "[{{running}} + {{count}} çĥìĺð ··············]",
+      "conductor_mode_recap_running_children_other": "[{{running}} + {{count}} çĥìĺðŕèñ ···········]",
       "conductor_mode_done_line_approval": "[Ðøñè ẁĥèñ ýøù àþþŕøṽè ţĥè ŕèşùĺţ. ·················]",
       "conductor_mode_done_line_merged_one": "[Ðøñè ẁĥèñ {{count}} ÞŔ ìş ɱèŕğèð. ·················]",
       "conductor_mode_done_line_merged_other": "[Ðøñè ẁĥèñ àĺĺ {{count}} ÞŔş àŕè ɱèŕğèð. ·····················]",

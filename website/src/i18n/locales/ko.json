@@ -7367,6 +7367,7 @@
       "conductor_mode_recap_stuck_many": "{{names}} 막힘",
       "conductor_mode_recap_gone_quiet_one": "{{names}} 조용해짐",
       "conductor_mode_recap_gone_quiet_many": "{{names}} 조용해짐",
+      "conductor_mode_recap_running_children_other": "{{running}} + 하위 세션 {{count}}개",
       "conductor_mode_done_line_approval": "결과를 승인하면 완료됩니다.",
       "conductor_mode_done_line_merged_other": "PR {{count}}개가 모두 병합되면 완료됩니다.",
       "conductor_mode_done_line_merged_rest_other": "PR {{count}}개가 모두 병합되고 나머지를 승인하면 완료됩니다.",

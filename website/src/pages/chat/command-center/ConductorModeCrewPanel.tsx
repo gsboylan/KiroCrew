@@ -62,6 +62,12 @@ export function conductorModeCounts(workers: readonly CrewWorker[], approvals: n
   }
 }
 
+/** Counts the crew members that run below *root*'s first level. A member
+ *  counts when another member dispatched it and its group is `working`. */
+export function runningChildren(workers: readonly CrewWorker[], root: string): number {
+  return workers.filter(w => crewWorkerGroup(w) === 'working' && !!crewSubDispatcher(w, root)).length
+}
+
 /** Names joined for a sentence, in the active locale ("A, B and C"). */
 /** Whether the lead's own turn runs (the Pause row's "Lead working"): a turn
  *  waiting in fair admission has not started. */
@@ -104,15 +110,22 @@ export function summaryRecap(summary: SessionSummary | undefined, milestoneTitle
 
 const BOOKKEEPING = /\b(task limit|open-task|tasks used|cap|ledger|item id|session|dispatch|worker|round|retry|try|timed out|approval|auto-nudge|monitor|patrol)\b/i
 
-/** The milestone sentence: "4 of 8 done; A and B wait on you; C is stuck; E has gone quiet; D is running." */
-export function milestoneSentence(done: number, total: number, waiting: string[], running: string[], stuck: string[] = [], quiet: string[] = []): string {
+/** Returns the milestone sentence, such as "4 of 8 done; A and B wait on you; C is
+ *  stuck; E has gone quiet; 1 running + 2 children." *children* counts the
+ *  sessions that run below the first level (`runningChildren`). When it is
+ *  above 0, it follows the running milestones' count. That count then shows
+ *  even at 0. */
+export function milestoneSentence(done: number, total: number, waiting: string[], running: string[], stuck: string[] = [], quiet: string[] = [], children = 0): string {
   if (total === 0) return i18nT('components.crewMode.conductor_mode_recap_empty')
   const parts = [i18nT('components.crewMode.conductor_mode_recap_head', { done, total })]
   if (waiting.length) parts.push(i18nT(waiting.length === 1 ? 'components.crewMode.conductor_mode_recap_wait_one' : 'components.crewMode.conductor_mode_recap_wait', { names: joinNames(waiting) }))
   if (stuck.length) parts.push(i18nT(stuck.length === 1 ? 'components.crewMode.conductor_mode_recap_stuck_one' : 'components.crewMode.conductor_mode_recap_stuck_many', { names: joinNames(stuck) }))
   if (quiet.length) parts.push(i18nT(quiet.length === 1 ? 'components.crewMode.conductor_mode_recap_gone_quiet_one' : 'components.crewMode.conductor_mode_recap_gone_quiet_many', { names: joinNames(quiet) }))
   // Running milestones are listed right above the Recap, so it counts them, never repeats their titles.
-  if (running.length) parts.push(i18nT('components.crewMode.conductor_mode_row_count_running', { count: running.length }))
+  if (running.length || children > 0) {
+    const count = i18nT('components.crewMode.conductor_mode_row_count_running', { count: running.length })
+    parts.push(children > 0 ? i18nT('components.crewMode.conductor_mode_recap_running_children', { running: count, count: children }) : count)
+  }
   return `${parts.join('; ')}.`
 }
 
@@ -1278,7 +1291,7 @@ export default function ConductorModeCrewPanel({ root, viewing, active, onAct, o
   ])]
   if (questionCount > 0) recapWaiting.push(i18nT('components.crewMode.conductor_mode_recap_main_chat'))
   const factsRecap = items.length
-    ? milestoneSentence(msDone, items.length, recapWaiting, milestones.filter(m => m.state === 'running' || m.state === 'discussing').map(m => m.item.title), milestones.filter(m => m.state === 'stuck').map(m => m.item.title), milestones.filter(m => m.state === 'quiet').map(m => m.item.title))
+    ? milestoneSentence(msDone, items.length, recapWaiting, milestones.filter(m => m.state === 'running' || m.state === 'discussing').map(m => m.item.title), milestones.filter(m => m.state === 'stuck').map(m => m.item.title), milestones.filter(m => m.state === 'quiet').map(m => m.item.title), runningChildren(workers, root))
     : conductorModeRecap(c, [...waitingNames, ...(rootApprovalName ? [rootApprovalName] : [])], questionCount > 0)
   // Cached prose supplies context only when there is no live state to contradict.
   const recap = recapWaiting.length || working || stuck || quiet || runState === 'working'

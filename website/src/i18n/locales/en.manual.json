@@ -4081,6 +4081,8 @@
       "conductor_mode_recap_stuck_many": "{{names}} are stuck",
       "conductor_mode_recap_gone_quiet_one": "{{names}} has gone quiet",
       "conductor_mode_recap_gone_quiet_many": "{{names}} have gone quiet",
+      "conductor_mode_recap_running_children_one": "{{running}} + {{count}} child",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}} children",
       "conductor_mode_done_line_approval": "Done when you approve the result.",
       "conductor_mode_done_line_merged_one": "Done when {{count}} PR is merged.",
       "conductor_mode_done_line_merged_other": "Done when all {{count}} PRs are merged.",

@@ -7,7 +7,7 @@ import { describe, it, expect, vi } from 'vitest'
 import type { CrewWorker } from '../../../types'
 import type { WorkBoardItem } from '../../../api/crewBoard'
 import type { SessionSummary } from '../../../types/sessionSummary'
-import { CREW_BOARD_EXPANDED_KEY, conductorModeRecap, crewAncestors, crewRowOpen, crewTree, CONDUCTOR_MILESTONES_SORT_KEY, doneWhen, firstSentence, goalDoneWhen, MILESTONE_SORT_LABEL_KEY, MILESTONE_SORTS, milestonesByDispatch, readMilestoneSort, searchMilestones, sortMilestones, goalScope, goalSentence, latestChange, milestoneSentence, milestoneState, personAsks, readCrewBoardExpanded, summaryRecap, visibleCrewRows, type CrewTreeNode } from './ConductorModeCrewPanel'
+import { CREW_BOARD_EXPANDED_KEY, conductorModeRecap, crewAncestors, crewRowOpen, crewTree, CONDUCTOR_MILESTONES_SORT_KEY, doneWhen, firstSentence, goalDoneWhen, MILESTONE_SORT_LABEL_KEY, MILESTONE_SORTS, milestonesByDispatch, readMilestoneSort, runningChildren, searchMilestones, sortMilestones, goalScope, goalSentence, latestChange, milestoneSentence, milestoneState, personAsks, readCrewBoardExpanded, summaryRecap, visibleCrewRows, type CrewTreeNode } from './ConductorModeCrewPanel'
 
 const item = (over: Partial<WorkBoardItem>): WorkBoardItem => ({
   schema: 1, item_id: 'it_1', title: 'Menu', acceptance: { kind: 'human_approval' }, state: 'open', verdict: null,
@@ -308,6 +308,30 @@ describe('Recap', () => {
     expect(milestoneSentence(4, 8, ['Disk check', 'Decor team'], ['Launch-day checklist'])).toBe('4 of 8 done; Disk check and Decor team wait on you; 1 running.')
     expect(milestoneSentence(5, 6, [], [], ['Supplies list'])).toBe('5 of 6 done; Supplies list is stuck.')
     expect(milestoneSentence(4, 6, [], ['Poem', 'Menu'], ['Supplies list'], ['Drinks menu'])).toBe('4 of 6 done; Supplies list is stuck; Drinks menu has gone quiet; 2 running.')
+  })
+
+  it('counts the running sessions below the first level next to the running milestones', () => {
+    expect(milestoneSentence(0, 3, [], ['Poem', 'Menu', 'Drinks menu'], [], [], 3)).toBe('0 of 3 done; 3 running + 3 children.')
+    expect(milestoneSentence(4, 6, [], ['Poem'], ['Supplies list'], [], 1)).toBe('4 of 6 done; Supplies list is stuck; 1 running + 1 child.')
+    // With no milestone running, the running count still shows as 0 beside the children's count.
+    expect(milestoneSentence(5, 6, ['Disk check'], [], [], [], 2)).toBe('5 of 6 done; Disk check waits on you; 0 running + 2 children.')
+    expect(milestoneSentence(4, 6, [], ['Poem', 'Menu'], [], [], 0)).toBe('4 of 6 done; 2 running.')
+  })
+})
+
+describe('runningChildren', () => {
+  const root = 'root'
+  const g = (w: CrewWorker, group: CrewWorker['group']): CrewWorker => ({ ...w, group })
+
+  it('counts the running members another member dispatched, by the group the sidebar row counts as running', () => {
+    const workers = [
+      worker('a', root), worker('a1', 'a'), worker('a1a', 'a1'), worker('b', root), worker('b1', 'b'), worker('c', root),
+      g(worker('b2', 'b'), 'waiting'), g(worker('a2', 'a'), 'done'), g(worker('c1', 'c'), 'approval'), worker('d', ''),
+    ]
+    expect(runningChildren(workers, root)).toBe(3)
+    // A member counts when another member dispatched it, even one the list does not hold.
+    expect(runningChildren([...workers, worker('x', 'gone')], root)).toBe(4)
+    expect(runningChildren([worker('a', root), worker('b', root)], root)).toBe(0)
   })
 })
 

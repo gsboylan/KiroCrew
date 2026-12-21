@@ -7494,6 +7494,8 @@
       "conductor_mode_recap_stuck_many": "{{names}} আটকে আছে",
       "conductor_mode_recap_gone_quiet_one": "{{names}} চুপ হয়ে গেছে",
       "conductor_mode_recap_gone_quiet_many": "{{names}} চুপ হয়ে গেছে",
+      "conductor_mode_recap_running_children_one": "{{running}} + {{count}}টি চাইল্ড সেশন",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}}টি চাইল্ড সেশন",
       "conductor_mode_done_line_approval": "তুমি ফলাফল অনুমোদন করলে শেষ হবে।",
       "conductor_mode_done_line_merged_one": "{{count}}টি PR মার্জ হলে শেষ হবে।",
       "conductor_mode_done_line_merged_rest_one": "{{count}}টি PR মার্জ হলে এবং তুমি বাকিগুলো অনুমোদন করলে শেষ হবে।",

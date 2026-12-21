@@ -7367,6 +7367,7 @@
       "conductor_mode_recap_stuck_many": "{{names}} は行き詰まっています",
       "conductor_mode_recap_gone_quiet_one": "{{names}} が止まっています",
       "conductor_mode_recap_gone_quiet_many": "{{names}} が止まっています",
+      "conductor_mode_recap_running_children_other": "{{running}} + 子セッション {{count}} 件",
       "conductor_mode_done_line_approval": "結果を承認すると完了します。",
       "conductor_mode_done_line_merged_other": "{{count}} 件の PR がすべてマージされると完了します。",
       "conductor_mode_done_line_merged_rest_other": "{{count}} 件の PR がすべてマージされ、残りを承認すると完了します。",

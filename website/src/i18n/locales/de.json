@@ -7494,6 +7494,8 @@
       "conductor_mode_recap_stuck_many": "{{names}} hängen fest",
       "conductor_mode_recap_gone_quiet_one": "{{names}} ist ruhig geworden",
       "conductor_mode_recap_gone_quiet_many": "{{names}} sind ruhig geworden",
+      "conductor_mode_recap_running_children_one": "{{running}} + {{count}} untergeordnete Sitzung",
+      "conductor_mode_recap_running_children_other": "{{running}} + {{count}} untergeordnete Sitzungen",
       "conductor_mode_done_line_approval": "Erledigt, wenn du das Ergebnis freigibst.",
       "conductor_mode_done_line_merged_one": "Erledigt, wenn {{count}} PR gemergt ist.",
       "conductor_mode_done_line_merged_other": "Erledigt, wenn alle {{count}} PRs gemergt sind.",
