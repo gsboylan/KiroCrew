@@ -259,6 +259,27 @@ async def test_human_approval_pins_the_shell_command_identity(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_human_approval_pins_with_the_request_spec_patterns(monkeypatch):
+    """The approval walk reads the agent spec's own patterns off the approved request."""
+    monkeypatch.setattr("kiro_crew.sel.sel", lambda: MagicMock())
+    pins: list[dict] = []
+    monkeypatch.setattr(name_grant, "pin_human_approval", lambda cmd, **kw: pins.append(kw))
+    agent = _make_agent()
+    ch = _make_channel(agent, decision="approved")
+    event = _perm_event(
+        title="Running: ./deploy.sh",
+        tool_input=json.dumps({"command": "./deploy.sh"}),
+        is_shell=True,
+    )
+    event.spec_granted_commands = ("other-tool .*",)
+    client = _make_client([event, _done()])
+
+    await _stream_task(agent, ch, client, "hi")
+
+    assert pins == [{"shell_loads_no_profile": False, "spec_patterns": ("other-tool .*",)}]
+
+
+@pytest.mark.asyncio
 async def test_rejected_approval_pins_nothing(monkeypatch):
     sel_mock = MagicMock()
     monkeypatch.setattr("kiro_crew.sel.sel", lambda: sel_mock)

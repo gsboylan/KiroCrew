@@ -45,6 +45,17 @@ Three shapes are refused, and nothing else:
   first SIGHT would bless whatever is there the first time a tier looks, and a
   tier looks precisely when it is about to auto-approve without asking anyone.
 
+An agent spec can identify a file itself. When the spec's own shell patterns
+grant a command, an entry that is exactly an absolute path names the file at
+that path (``platform.allowed_commands.named_program_path``). A file that a
+named path identifies (:func:`_named_file`) is refused neither as a shadowing
+resolution nor as a name no approval has identified. Its real path must be the
+named path, and its file name must answer to the program's name. It and each
+directory above it must belong to root or the gateway's account. Any of them
+that every account can write must be a sticky directory. The check records the
+file's identity the first time it identifies the file after the gateway starts.
+It refuses the file after its bytes change (:func:`_named_refusal`).
+
 A command carrying a construct whose programs cannot be enumerated -- a
 substitution inside quotes, a backtick, a process substitution -- is refused
 whole, and so is a program token the shell expands (``$CMD``). Seeing part of a
@@ -131,7 +142,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import re
 import shlex
 import shutil
 import threading
@@ -149,6 +159,9 @@ from kiro_crew.name_grant_lookup import (  # noqa: F401
     _EXEC_ENV_SUFFIXES,
     _EXEC_ENV_VARS,
     _INTERPRETER_DEPTH,
+    _NIX_STORE_ROOT,
+    _VERSION_SUFFIX_RE,
+    _answers_to,
     _content_digest,
     _decides_execution,
     _identity,
@@ -159,12 +172,25 @@ from kiro_crew.name_grant_lookup import (  # noqa: F401
     _model_is_windows,
     _model_normcase,
     _model_sep_in,
+    _named_file,
+    _named_flaw,
+    _owner_flaw,
     _program_key,
     _shebang_interpreter,
+    _trusted_owner,
     _windows_case_insensitive_file,
     _windows_extension_refusal,
     _windows_extensions,
     _windows_which,
+)
+from kiro_crew.name_grant_named import (  # noqa: F401
+    _NAMED,
+    _NAMED_LIMIT,
+    _NAMED_LOCK,
+    _named_has_room,
+    _named_record_refusal,
+    _with_named_flaw,
+    spec_patterns_for,
 )
 from kiro_crew.name_grant_refusals import (  # noqa: F401
     _DECLINE_NOTICE_LIMIT,
@@ -213,6 +239,7 @@ from kiro_crew.name_grant_tables import (  # noqa: F401
     MODELLED_WINDOWS_SHELL,
     _inherited_preload,
 )
+from kiro_crew.platform import allowed_commands
 from kiro_crew.platform.context import redact_log_via_context
 
 logger = logging.getLogger(__name__)
@@ -757,7 +784,17 @@ def _program_names_line(command: str) -> list[str]:
     return names
 
 
-def _pin_refusal(name: str, found: str, real: str, witness: bool) -> Refusal | None:
+def _shown_path(found: str, real: str) -> str:
+    """*found* for a refusal detail, followed by *real* when a link leads elsewhere.
+
+    The real path is the one an agent spec entry must hold to name the file.
+    """
+    return found if real == found else f"{found} (real path {real})"
+
+
+def _pin_refusal(
+    name: str, found: str, real: str, witness: bool, identity: tuple | None = None
+) -> Refusal | None:
     """Vouch for a non-system program only on the file a HUMAN approved.
 
     The shadowing rule cannot help a name the trusted system directories do not
@@ -788,9 +825,13 @@ def _pin_refusal(name: str, found: str, real: str, witness: bool) -> Refusal | N
 
     Bounded LRU: a long-lived gateway must not accumulate an entry per name it
     has ever seen.
+
+    *identity* is the identity of *real* when the caller has read it already. Default:
+    the check reads it.
     """
 
-    identity = _identity(real)
+    if identity is None:
+        identity = _identity(real)
     if identity is None:
         return Refusal(UNINSPECTABLE, f"{name} could not be inspected")
     # On Windows `git`, `Git` and `git.exe` all run the same file, so they must
@@ -818,14 +859,15 @@ def _pin_refusal(name: str, found: str, real: str, witness: bool) -> Refusal | N
         if pinned is None:
             return Refusal(
                 UNWITNESSED,
-                f"{name} at {found} is not a system program and no approval has "
-                "identified this file, so a grant naming it cannot be honoured yet",
+                f"{name} at {_shown_path(found, real)} is not a system program and no "
+                "approval has identified this file, so a grant naming it cannot be "
+                "honoured yet",
             )
         if pinned != identity:
             return Refusal(
                 IDENTITY_CHANGED,
-                f"{name} at {found} is not the file an approval identified earlier, "
-                "so a grant made about it no longer identifies it",
+                f"{name} at {_shown_path(found, real)} is not the file an approval "
+                "identified earlier, so a grant made about it no longer identifies it",
             )
         try:
             _PINS.move_to_end(key)
@@ -838,14 +880,47 @@ def _pin_refusal(name: str, found: str, real: str, witness: bool) -> Refusal | N
             # pin has vanished is that nothing identifies this file.
             return Refusal(
                 UNWITNESSED,
-                f"{name} at {found} lost its recorded identity, so a grant naming "
-                "it cannot be honoured until an approval identifies it again",
+                f"{name} at {_shown_path(found, real)} lost its recorded identity, so a "
+                "grant naming it cannot be honoured until an approval identifies it again",
             )
     return None
 
 
+def _named_refusal(
+    name: str,
+    real: str,
+    witness: bool,
+    depth: int,
+    as_interpreter: bool,
+    named: frozenset[str],
+    found: str | None = None,
+) -> Refusal | None:
+    """The checks a file that a named path identifies still meets.
+
+    Such a file skips the shadow refusal and the pin. The dispatcher rule, the identity
+    record (:func:`_named_record_refusal`), and the interpreter chain still apply. When
+    *found* is given, a person's approval (*witness*) also pins the file under *found*,
+    as an approval pins a file that no path names. A check that has no named paths then
+    honours the approval.
+    """
+    dispatched = _dispatcher_target_refusal(name, real, as_interpreter)
+    if dispatched is not None:
+        return dispatched
+    identity = _identity(real)
+    if witness and found is not None:
+        _pin_refusal(name, found, real, witness, identity)
+    recorded = _named_record_refusal(name, real, witness, identity)
+    if recorded is not None:
+        return recorded
+    return _interpreter_refusal(name, real, witness, depth, named)
+
+
 def _program_refusal(
-    name: str, witness: bool = False, depth: int = 0, as_interpreter: bool = False
+    name: str,
+    witness: bool = False,
+    depth: int = 0,
+    as_interpreter: bool = False,
+    named: frozenset[str] = frozenset(),
 ) -> Refusal | None:
     """Why a name-based grant must not be honoured for *name*, else ``None``.
 
@@ -905,14 +980,16 @@ def _program_refusal(
         if _is_trusted_system_file(_model_basename(name), real):
             # Spelling the system program's own path out is still the system
             # program; it needs no witness.
-            return _interpreter_refusal(name, real, witness, depth)
+            return _interpreter_refusal(name, real, witness, depth, named)
+        if _named_file(name, real, named) and _named_has_room(real):
+            return _named_refusal(name, real, witness, depth, as_interpreter, named, name)
         dispatched = _dispatcher_target_refusal(name, real, as_interpreter)
         if dispatched is not None:
             return dispatched
         pinned = _pin_refusal(name, name, real, witness)
         if pinned is not None:
-            return pinned
-        return _interpreter_refusal(name, real, witness, depth)
+            return _with_named_flaw(pinned, name, real, named)
+        return _interpreter_refusal(name, real, witness, depth, named)
 
     if windows:
         # PowerShell resolves aliases and session functions BEFORE `PATH`, so a
@@ -992,6 +1069,7 @@ def _program_refusal(
         association = _windows_extension_refusal(name, found)
         if association is not None:
             return association
+    named_hit = _named_file(name, real, named) and _named_has_room(real)
     system = platform_compat.trusted_system_bin(name)
     if system is not None:
         if _is_trusted_system_file(name, real):
@@ -999,9 +1077,10 @@ def _program_refusal(
             # trusted-directory copy. The name IS the file by construction, so no
             # witness is needed -- this keeps coreutils and the read-only allowlist
             # working with no approval history at all.
-            return _interpreter_refusal(name, real, witness, depth)
+            return _interpreter_refusal(name, real, witness, depth, named)
         # The name resolves to a file that is NOT the trusted-directory copy, so it
-        # shadows the system program. That stays a hard refusal even when the file
+        # shadows the system program. A named path can identify such a file outside
+        # the Nix store. Otherwise the shadow stays a hard refusal even when the file
         # lives in `/nix/store` and the account cannot write it: on a multi-user Nix
         # install with the default `allowed-users = *`, any user can place bytes in the
         # store (`nix-store --add`), and the entry is then owned by the build user and
@@ -1022,26 +1101,29 @@ def _program_refusal(
         # because the read-only and argument policies judge the program by the name
         # as written: a root-owned `grep -> /usr/bin/rg` would have `grep`'s rules
         # approve `rg --pre`, which runs a program. It is still never vouched for
-        # silently: a person's approval has to identify the file once.
+        # silently: a person's approval has to identify the file once, or a named path
+        # has to name it.
         target = os.path.basename(real)
         if (
             windows
             or not target.startswith(name)
-            or not re.fullmatch(r"\.?\d+(\.\d+)*", target[len(name) :])
+            or not _VERSION_SUFFIX_RE.fullmatch(target[len(name) :])
             or not _is_trusted_system_file(target, real)
             or not platform_compat._is_root_owned_path(found)
         ):
-            return Refusal(
-                SHADOWED,
-                f"{name} resolves to {real}, which shadows the system program at {system}",
-            )
+            if named_hit:
+                return _named_refusal(name, real, witness, depth, as_interpreter, named)
+            shadowed = f"{name} resolves to {real}, which shadows the system program at {system}"
+            return _with_named_flaw(Refusal(SHADOWED, shadowed), name, real, named)
+    if named_hit:
+        return _named_refusal(name, real, witness, depth, as_interpreter, named, found)
     dispatched = _dispatcher_target_refusal(name, real, as_interpreter)
     if dispatched is not None:
         return dispatched
     pinned = _pin_refusal(name, found, real, witness)
     if pinned is not None:
-        return pinned
-    return _interpreter_refusal(name, real, witness, depth)
+        return _with_named_flaw(pinned, name, real, named)
+    return _interpreter_refusal(name, real, witness, depth, named)
 
 
 def _dispatcher_target_refusal(name: str, real: str, as_interpreter: bool) -> Refusal | None:
@@ -1146,7 +1228,9 @@ def _wsl_package_families() -> tuple[str, ...]:
     return tuple(families)
 
 
-def _interpreter_refusal(name: str, real: str, witness: bool, depth: int) -> Refusal | None:
+def _interpreter_refusal(
+    name: str, real: str, witness: bool, depth: int, named: frozenset[str] = frozenset()
+) -> Refusal | None:
     """Apply the same questions to the interpreter *real* hands itself to.
 
     Measured on a stock host, the read-only allowlist's own programs are binaries
@@ -1177,10 +1261,14 @@ def _interpreter_refusal(name: str, real: str, witness: bool, depth: int) -> Ref
             f"{name} hands itself to `env` with options, so which interpreter runs "
             "cannot be read off the shebang line",
         )
-    return _program_refusal(interpreter, witness=witness, depth=depth + 1, as_interpreter=True)
+    return _program_refusal(
+        interpreter, witness=witness, depth=depth + 1, as_interpreter=True, named=named
+    )
 
 
-def pin_human_approval(command: str, *, shell_loads_no_profile: bool = False) -> None:
+def pin_human_approval(
+    command: str, *, shell_loads_no_profile: bool = False, spec_patterns: tuple[str, ...] = ()
+) -> None:
     """Record the programs in a command a HUMAN just approved.
 
     This is what makes a later name-based grant honourable for a program the
@@ -1202,18 +1290,26 @@ def pin_human_approval(command: str, *, shell_loads_no_profile: bool = False) ->
     prompt per program once the environment clears, which is the same price the
     first approval always paid. *shell_loads_no_profile* is the approved event's
     own field, as :func:`name_grant_refusal` reads it.
+
+    *spec_patterns* holds the agent spec's own shell patterns on the approved request
+    (:func:`spec_patterns_for`). When they grant *command*, the walk visits the files
+    that the auto-approve check visits. It records each named file again and witnesses
+    any interpreter that the file runs.
     """
 
     try:
         if environment_refusal(shell_loads_no_profile=shell_loads_no_profile) is not None:
             return
+        named = allowed_commands.granted_named_paths(spec_patterns, command)
         for name in program_names(command) or []:
-            _program_refusal(name, witness=True)
+            _program_refusal(name, witness=True, named=named)
     except Exception:
         logger.debug("could not record approved program identities", exc_info=True)
 
 
-def name_grant_refusal(command: str, *, shell_loads_no_profile: bool = False) -> Refusal | None:
+def name_grant_refusal(
+    command: str, *, shell_loads_no_profile: bool = False, named: frozenset[str] = frozenset()
+) -> Refusal | None:
     """Why *command* may not be auto-approved by NAME, or ``None`` when it may.
 
     The result is a diagnostic, not a denial: the caller falls through to
@@ -1233,6 +1329,11 @@ def name_grant_refusal(command: str, *, shell_loads_no_profile: bool = False) ->
     *shell_loads_no_profile* says the shell the command will run in is known to
     start without a profile (``AcpEvent.shell_loads_no_profile``), so a profile
     file on disk is no reason to refuse. Default False: refused while one exists.
+
+    *named* holds the real paths that the agent spec names for this command
+    (``allowed_commands.granted_named_paths``). A program whose file one of them
+    identifies skips the shadow refusal and the pin (:func:`_named_refusal`). Default
+    empty: no file is named.
     """
 
     if not command.strip():
@@ -1258,7 +1359,7 @@ def name_grant_refusal(command: str, *, shell_loads_no_profile: bool = False) ->
             f"the command line could not be reduced to a known set of program names ({exc})",
         )
     for name in names:
-        refusal = _program_refusal(name)
+        refusal = _program_refusal(name, named=named)
         if refusal is not None:
             return refusal
     return None
@@ -1285,7 +1386,7 @@ def shell_command_for_event(event: object) -> str | None:
 
 
 async def refusal_for_command_off_loop(
-    command: str, *, shell_loads_no_profile: bool = False
+    command: str, *, shell_loads_no_profile: bool = False, spec_patterns: tuple[str, ...] = ()
 ) -> Refusal | None:
     """The ONE place the auto-approve tiers reach the name-grant check.
 
@@ -1318,13 +1419,21 @@ async def refusal_for_command_off_loop(
     (:func:`shell_command_for_event` is that pre-filter). A new caller must
     route through :func:`refusal_for_event` rather than passing a value it has
     not established is a command.
+
+    *spec_patterns* holds the agent spec's own shell patterns on the request
+    (:func:`spec_patterns_for`). When they grant *command* as the gate's
+    ``spec-builtin-grant`` row matches them, the paths they name count as identified
+    (``allowed_commands.granted_named_paths``). They are read inside the guard, so a
+    malformed value costs one prompt. The match runs on the loop, and only when an entry
+    names a path. It reads no file and has a step budget, like the gate's own match.
     """
 
     try:
         if not command:
             return None
+        named = allowed_commands.granted_named_paths(spec_patterns, command)
         return await asyncio.to_thread(
-            name_grant_refusal, command, shell_loads_no_profile=shell_loads_no_profile
+            name_grant_refusal, command, shell_loads_no_profile=shell_loads_no_profile, named=named
         )
     except asyncio.CancelledError:
         raise
@@ -1357,7 +1466,9 @@ async def refusal_for_event(event: object) -> Refusal | None:
     if command is None:
         return None
     return await refusal_for_command_off_loop(
-        command, shell_loads_no_profile=getattr(event, "shell_loads_no_profile", False) is True
+        command,
+        shell_loads_no_profile=getattr(event, "shell_loads_no_profile", False) is True,
+        spec_patterns=spec_patterns_for(event),
     )
 
 

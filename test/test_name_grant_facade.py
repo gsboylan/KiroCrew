@@ -1,11 +1,13 @@
 """``kiro_crew.name_grant`` keeps the patch seams and the surface the one module had.
 
-``kiro_crew.name_grant`` is a plain facade over three owners, lowest layer first:
+``kiro_crew.name_grant`` is a plain facade over four owners, lowest layer first:
 ``name_grant_refusals`` (the refusal vocabulary and the decline-log dedupe),
-``name_grant_tables`` (the fixed name tables) and ``name_grant_lookup`` (how the modelled
-shell looks a name up and which file answers it). It keeps the verdicts, the tokenizer, the
-pin store and the entry points itself, and re-exports every name an owner defines, so
-``vars(name_grant)`` still holds every definition the one module held.
+``name_grant_tables`` (the fixed name tables), ``name_grant_lookup`` (how the modelled
+shell looks a name up and which file answers it) and ``name_grant_named`` (the patterns an
+agent spec grants on a request and the record of each file they name). It keeps the
+verdicts, the tokenizer, the pin store and the entry points itself, and re-exports every
+name an owner defines, so ``vars(name_grant)`` still holds every definition the one module
+held.
 
 A plain facade reaches moved code only through the names its own code reads: a patch of
 ``name_grant.<name>`` rebinds this module's global and no owner's. So the property these
@@ -45,6 +47,7 @@ OWNERS = (
     "kiro_crew.name_grant_refusals",
     "kiro_crew.name_grant_tables",
     "kiro_crew.name_grant_lookup",
+    "kiro_crew.name_grant_named",
 )
 _SRC = Path(name_grant.__file__).resolve().parent
 _GLOBAL_OPS = frozenset({"LOAD_GLOBAL", "LOAD_NAME"})

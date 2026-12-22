@@ -500,12 +500,36 @@ kind-based grant with its own (weaker) trust model, unlike the dashboard's
 trust-reads tier, which classifies the command by program name via
 `is_read_only_bash` and is therefore name-grant verified there.
 
+**An agent spec can name the file a grant vouches for.** `name_grant.spec_patterns_for`
+reads the spec's own shell patterns off the request (`AcpEvent.spec_granted_commands`, or
+`spec_denied_grant.commands` when the spec also sets shell denies). `refusal_for_event`
+passes them to `refusal_for_command_off_loop` as `spec_patterns`. The dashboard's hook
+auto-approve rung passes them too. When the patterns grant the command, as
+`allowed_commands.chain_matches_all` matches them, each entry that is exactly an
+absolute path names a file (`allowed_commands.granted_named_paths`). A program whose real
+path is named skips the `SHADOWED` refusal and the pin when it passes every rule of
+`name_grant_lookup._named_flaw`. Its file name must answer to the program's name. The file
+and each directory above it must belong to root or the gateway's account, and any of them
+that every account can write must be a sticky directory. A path under the Nix store and
+the Windows model name nothing. The check judges a named file that fails a rule as though
+no path named it. When that file is refused as `SHADOWED` or by the pin, the refusal's
+detail names the rule. Every other check still runs. The check records the file's
+identity in `_NAMED` the first time it identifies it after the gateway starts. A later
+check that finds other bytes there refuses with `IDENTITY_CHANGED`. The dashboard's
+approval card and the agent channel pass the request's patterns to `pin_human_approval`.
+A person's approval of a granted command then records the file again, pins it wherever
+an approval pins a file that no path names, and pins the interpreter of a named script.
+`_NAMED` never drops a record. After it holds `_NAMED_LIMIT` records, the check judges a
+file without a record as though no path named it.
+
 `kiro_crew.name_grant` keeps the verdicts, the tokenizer, the pin store and the entry
-points, and re-exports every name of its three owners, lowest layer first:
+points, and re-exports every name of its four owners, lowest layer first:
 `name_grant_refusals.py` (the refusal codes, `Refusal` and the decline-log dedupe; a new
 refusal code goes there), `name_grant_tables.py` (the fixed name tables a program is judged
-against; a new table entry goes there) and `name_grant_lookup.py` (how the modelled shell
-looks a name up and which file answers it; new lookup work goes there). It is a plain
+against; a new table entry goes there), `name_grant_lookup.py` (how the modelled shell
+looks a name up and which file answers it; new lookup work goes there) and
+`name_grant_named.py` (the spec patterns a request carries, the named-file records and the
+detail of a named file that fails a rule; new named-path work goes there). It is a plain
 facade, so a patch of `name_grant.<name>` reaches only the facade's own readers, and every
 reader of a name the tests patch stays in it: `test/test_name_grant_facade.py` pins that.
 

@@ -240,6 +240,60 @@ def refusal_reason(raw: object) -> str | None:
     return None if isinstance(read, Pattern) else read
 
 
+def named_program_path(raw: object) -> str | None:
+    """The absolute path that the entry *raw* is when read as text, or ``None``.
+
+    An entry that is exactly an absolute path names the program file at that path, which
+    the name-grant check then accepts as the file a program name resolves to. The entry
+    is read as text, never as a regex: the anchors come off as :func:`_read_text` takes
+    them off (:func:`_unanchored`), a backslash before an ASCII punctuation character is
+    dropped (``\\.`` reads as ``.``), and a ``.`` with no backslash reads as itself. Any
+    other regex syntax, a space, or a relative path names nothing, so neither a version
+    wildcard nor an entry that grants arguments names a file.
+    """
+    if not isinstance(raw, str) or not raw or len(raw) > MAX_PATTERN_LENGTH:
+        return None
+    if " " in raw or not _plain_text(raw):
+        return None
+    body = _unanchored(raw)
+    chars: list[str] = []
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\":
+            nxt = body[i + 1 : i + 2]
+            if not nxt or not nxt.isascii() or nxt.isalnum():
+                return None
+            chars.append(nxt)
+            i += 2
+        elif ch == "." or ch not in _REGEX_METACHARACTERS:
+            chars.append(ch)
+            i += 1
+        else:
+            return None
+    path = "".join(chars)
+    return path if path.startswith("/") else None
+
+
+def named_program_paths(raw_patterns: object) -> frozenset[str]:
+    """The paths that the entries of *raw_patterns* name, each read by
+    :func:`named_program_path`. A value that is not a list or a tuple names nothing."""
+    entries = raw_patterns if isinstance(raw_patterns, (list, tuple)) else ()
+    return frozenset(path for raw in entries if (path := named_program_path(raw)) is not None)
+
+
+def granted_named_paths(raw_patterns: object, command: object) -> frozenset[str]:
+    """The paths that *raw_patterns* name when they grant *command*, else an empty set.
+
+    The patterns grant *command* when :func:`chain_matches_all` holds. That match runs
+    only when an entry names a path (:func:`named_program_paths`).
+    """
+    named = named_program_paths(raw_patterns)
+    if not named or not chain_matches_all(raw_patterns, command):
+        return frozenset()
+    return named
+
+
 #: How many unreadable entries a refusal names before it counts the rest.
 _NAMED_UNREADABLE = 3
 
@@ -285,6 +339,24 @@ def _read(raw: object) -> Pattern | str:
     return _read_text(raw)
 
 
+def _unanchored(body: str) -> str:
+    """*body* with one leading ``\\A`` or ``^`` and one trailing ``\\z`` or ``$`` taken off.
+
+    kiro-cli anchors every entry at both ends, so these anchors change nothing. An
+    escaped trailing anchor is a literal and stays.
+    """
+    for prefix in ("\\A", "^"):
+        # Kept when a repeat follows: ``^*`` repeats the anchor.
+        if body.startswith(prefix) and body[len(prefix) : len(prefix) + 1] not in _REPEAT_CHARS:
+            body = body[len(prefix) :]
+            break
+    for suffix in ("\\z", "$"):
+        if body.endswith(suffix) and not body.endswith("\\" + suffix):
+            body = body[: -len(suffix)]
+            break
+    return body
+
+
 @functools.lru_cache(maxsize=_READ_CACHE_ENTRIES)
 def _read_text(raw: str) -> Pattern | str:
     """:func:`_read` for one entry's text, read once per distinct text.
@@ -298,15 +370,7 @@ def _read_text(raw: str) -> Pattern | str:
     body = raw
     if not _plain_text(body):
         return "a control character, or whitespace other than a plain space"
-    for prefix in ("\\A", "^"):
-        # Kept when a repeat follows: ``^*`` repeats the anchor.
-        if body.startswith(prefix) and body[len(prefix) : len(prefix) + 1] not in _REPEAT_CHARS:
-            body = body[len(prefix) :]
-            break
-    for suffix in ("\\z", "$"):
-        if body.endswith(suffix) and not body.endswith("\\" + suffix):
-            body = body[: -len(suffix)]
-            break
+    body = _unanchored(body)
     segments = _literal_segments(body)
     if segments is not None:
         if not any(segments) and len(segments) == 1:

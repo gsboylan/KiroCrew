@@ -74,6 +74,7 @@ if TYPE_CHECKING:
         redact_exfiltration_urls,
         safety_override,
         sel,
+        spec_patterns_for,
     )
     from kiro_crew.dashboard.chat_turn.deny_chokepoints import (
         _redact_display_text,
@@ -554,8 +555,9 @@ async def _name_grant_refusal_for(event: object) -> Refusal | None:
     command = shell_command_for_event(event)
     if command is None:
         return None
+    no_profile = getattr(event, "shell_loads_no_profile", False) is True
     return await _name_grant_refusal_off_loop(
-        command, shell_loads_no_profile=getattr(event, "shell_loads_no_profile", False) is True
+        command, shell_loads_no_profile=no_profile, spec_patterns=spec_patterns_for(event)
     )
 
 
@@ -1022,13 +1024,11 @@ async def _decide_permission_request(turn: _ChatTurn, event) -> Literal[_Flow.CO
             )
             tool_result = ToolHookResult(action=TOOL_ALLOW)
         if tool_result.action == TOOL_AUTO_APPROVE:
-            # The hook layer granted this by NAME (its
-            # `auto_approve_tools` globs, or the read-only allowlist).
-            # Ask off-loop whether the names still identify the
-            # programs they appear to name; a shadowed, agent-tree or
-            # unidentified resolution falls through to the interactive
-            # card instead. Done HERE rather than inside the hook
-            # because the answer needs filesystem work that its
+            # The hook layer granted this by NAME (its `auto_approve_tools` globs, the
+            # read-only allowlist, or the agent spec's own shell patterns). Ask off-loop
+            # whether the names still identify the programs they appear to name. A shadowed,
+            # agent-tree, or unidentified resolution falls through to the interactive card.
+            # The check runs here because the answer needs filesystem work, which the hook's
             # synchronous, loop-bound method must not perform.
             _hook_shim = await _name_grant_refusal_for(event)
             if _hook_shim is not None:

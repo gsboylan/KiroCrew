@@ -856,6 +856,36 @@ health; saving a tool edit refreshes it.
 | `toolAliases` | object | Maps a Connections-exposed MCP tool to the short name a `@alias` reference in `tools` / `allowedTools` resolves through. On the default spec's rebuild Crew recomputes it from the connector registry, dropping the pairs its own record proves it wrote and keeping the rest, whose authorship is unproven and therefore yours (`agent_materialization/mcp_aliases.py`, `_reconcile_tool_aliases_from_disk`). It reconciles the path it is given, so a spec that rebuild does not touch keeps whatever it holds. A non-dict value there is replaced rather than merged. |
 | `managedToolPolicy` | object | Which of Crew's managed tools an agent may NOT reach. Read per session by the dashboard (`dashboard/handlers/sessions_parts/tool_policy.py`), which treats a non-object as unreadable rather than absent — the operator wrote something and its meaning is unknown. On an app agent this is CONTAINMENT, not preference, so the framework owns it and a rebuild overwrites it (`apps/bridges_agents.py`). `exclude` lists tool names every managed server hides and refuses (an entry starting with `@`, `*` or `?` is matched against `@<server>/<tool>` instead); the answer also carries each `excludedTools` entry that starts with `@`, `*` or `?`, which every managed server matches against its tools' `@<server>/<tool>` with `*` and `?` as KAS does, so a per-tool exclusion holds on harnesses that mount the server whole. `honourToolRefs: true` (default `false`) also reads the spec's `@<server>/<tool>` entries in `tools` as an include list, for each of Kiro Crew's managed servers (`kirocrew-core`, `kirocrew-dashboard`, ...): when every ref to that server names one tool, with no bare `@<server>`, no glob tool part and no `*`, that server lists only those tools and refuses any other call. A whole-server grant, or a spec without the key, gets the full tool list. A non-bool value is unreadable, so calls are refused until it is fixed. `excludeServers` lists managed server names withheld whole: each one lists no tools and refuses every call (the app framework writes it for a managed server whose tool declaration it could not read). A value that is not a list of server names is unreadable. |
 
+#### Naming the program file a shell grant runs
+
+On KAS, a grant written for a program name, such as the `allowedCommands` entry
+`git status.*`, runs a command without asking only while the name still identifies
+the program it appears to name. The check refuses a name that resolves to a copy other
+than the system one, such as Homebrew's `git` ahead of `/usr/bin/git`. It also refuses
+a non-system file that no person has approved since the gateway started, such as
+Homebrew's `gh`. To let your spec's grants run such a file, add an `allowedCommands`
+entry that is exactly the file's real path, with every symbolic link resolved:
+
+```json
+"allowedCommands": ["git status.*", "/opt/homebrew/Cellar/git/2\\.47\\.1/bin/git"]
+```
+
+The entry counts only for a command that your spec's own patterns grant. The file's
+name must be the program's name, or that name and a version number (`python3.15` for
+`python3`). The file and each directory above it must belong to root or to the account
+that runs Kiro Crew. If every account can write one of them, it must be a directory with
+the sticky bit, such as `/tmp`. When the file fails one of these rules, the approval card
+says which one, unless the check refuses the command for another reason, such as a
+program that runs what its arguments name. The first check after the gateway starts
+records the file's contents. After the contents change, the command needs your approval
+once more. An upgrade that installs a new version in its own directory needs a new
+entry. In a terminal whose `PATH` finds the same copy, the following command prints the
+path to name:
+
+```bash
+python3 -c 'import os, shutil; print(os.path.realpath(shutil.which("git")))'
+```
+
 ### MCP servers
 
 | Field | Type | Effect |

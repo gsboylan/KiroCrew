@@ -78,6 +78,7 @@ if TYPE_CHECKING:
         redact_credentials,
         redact_exfiltration_urls,
         sel,
+        spec_patterns_for,
         start_worker_approval_relay,
         tool_approval_timeout_secs,
     )
@@ -1278,6 +1279,7 @@ async def _on_permission_prompt(
                     pin_human_approval,
                     cmd,
                     shell_loads_no_profile=getattr(event, "shell_loads_no_profile", False) is True,
+                    spec_patterns=spec_patterns_for(event),
                 )
             # The transport floor judges the call again, so it gets the keys the
             # gate was judged with: an override's, or the session's overrides

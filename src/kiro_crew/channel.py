@@ -1837,7 +1837,10 @@ async def _stream_task(
                     # execution (else a self-replacing script gets its replacement
                     # pinned); off-loop, as it stats and digests files.
                     await asyncio.to_thread(
-                        name_grant.pin_human_approval, _cmd, shell_loads_no_profile=_no_profile
+                        name_grant.pin_human_approval,
+                        _cmd,
+                        shell_loads_no_profile=_no_profile,
+                        spec_patterns=name_grant.spec_patterns_for(event),
                     )
                 if decision in ("approved", "trust"):
                     # Audit BEFORE the wire call (approve_tool can raise); the

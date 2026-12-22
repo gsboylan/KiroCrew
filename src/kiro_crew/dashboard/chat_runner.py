@@ -559,6 +559,7 @@ from kiro_crew.name_grant import (  # noqa: F401
     Refusal,
     pin_human_approval,
     refusal_for_command_off_loop,
+    spec_patterns_for,
 )
 from kiro_crew.providers.base import (
     EVENT_COMPLETE,

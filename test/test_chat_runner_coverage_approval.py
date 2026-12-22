@@ -253,6 +253,31 @@ class TestRunChatAutoApproveRungs:
         pin.assert_not_called()
 
     @pytest.mark.asyncio
+    async def test_a_shell_approval_pins_with_the_request_spec_patterns(self, tmp_path):
+        """The approval walk reads the agent spec's own patterns off the approved request."""
+        state, client = _runner_state(tmp_path)
+        slot = _slot()
+        request = _permission(
+            title="Running: deploy-tool run", tool_input='{"command": "deploy-tool run"}'
+        )
+        request.spec_granted_commands = ("other-tool .*",)
+        _set_stream(client, [request, _complete()])
+
+        def _allow_once_when_registered():
+            future = slot._approval_futures.get("req-cov-1")
+            if future is not None and not future.done():
+                future.set_result("approved")
+
+        state.push_slots_update.side_effect = _allow_once_when_registered
+        with patch.object(chat_runner, "pin_human_approval") as pin:
+            await _drive(state, slot)
+
+        client.approve_tool.assert_awaited_once_with("req-cov-1")
+        pin.assert_called_once_with(
+            "deploy-tool run", shell_loads_no_profile=False, spec_patterns=("other-tool .*",)
+        )
+
+    @pytest.mark.asyncio
     async def test_a_declined_name_grant_is_audited(self, tmp_path):
         """GPT 5.6 round-19: declining a grant is a security decision, so it is logged.
 

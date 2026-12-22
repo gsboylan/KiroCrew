@@ -503,3 +503,84 @@ def _is_trusted_system_file(name: str, real: str) -> bool:
         return _model_normcase(fold(os.path.realpath(system))) == _model_normcase(fold(real))
     except (OSError, ValueError):
         return False
+
+
+#: The Nix store root. A named path never identifies a file under it. Any account of a
+#: multi-user install can add a file to the store.
+_NIX_STORE_ROOT = "/nix/store"
+
+#: Matches the version number that can follow a program's name in its file name, such as
+#: ``.15`` in ``python3.15``.
+_VERSION_SUFFIX_RE = re.compile(r"\.?\d+(\.\d+)*")
+
+
+def _answers_to(name: str, real: str) -> bool:
+    """Whether the file at *real* is named *name*, or *name* followed by a version number.
+
+    A named file must be the same program as the name. The read-only allowlist and the
+    argument policies judge a program by the name as written.
+    """
+    base = _model_basename(name)
+    target = _model_basename(real)
+    if target == base:
+        return True
+    suffix = target[len(base) :]
+    return target.startswith(base) and _VERSION_SUFFIX_RE.fullmatch(suffix) is not None
+
+
+def _trusted_owner(uid: int) -> bool:
+    """Whether *uid* is root or the account that runs the gateway."""
+    return uid == 0 or uid == os.geteuid()
+
+
+def _owner_flaw(real: str) -> str | None:
+    """Why *real* or a directory above it fails the owner and mode rule, or ``None``.
+
+    Each must belong to root or the gateway's account (:func:`_trusted_owner`). The
+    other-write bit fails the file. It also fails a directory without the
+    restricted-deletion (sticky) bit, which ``/tmp`` has. A group-writable directory
+    passes because a Homebrew prefix is writable by its admin group. A path that cannot
+    be read fails.
+    """
+    path = real
+    while True:
+        try:
+            st = os.lstat(path)
+        except (OSError, ValueError):
+            return f"{path} cannot be read"
+        if not _trusted_owner(st.st_uid):
+            return f"{path} belongs to another account (uid {st.st_uid})"
+        sticky_dir = stat.S_ISDIR(st.st_mode) and bool(st.st_mode & stat.S_ISVTX)
+        if st.st_mode & stat.S_IWOTH and not sticky_dir:
+            return f"every account can write {path} (mode {stat.S_IMODE(st.st_mode):04o})"
+        parent = posixpath.dirname(path)
+        if parent == path:
+            return None
+        path = parent
+
+
+def _named_flaw(name: str, real: str) -> str | None:
+    """Why a named path cannot identify the file at *real* as *name*, or ``None``.
+
+    No named path identifies a file under the Windows model or under the Nix store. The
+    file name must answer to *name* (:func:`_answers_to`), and the file must meet the
+    owner and mode rule (:func:`_owner_flaw`).
+    """
+    if _model_is_windows():
+        return "a named path identifies no file on Windows"
+    if real == _NIX_STORE_ROOT or real.startswith(_NIX_STORE_ROOT + "/"):
+        return f"a named path identifies no file under {_NIX_STORE_ROOT}"
+    if not _answers_to(name, real):
+        base = _model_basename(name)
+        return f"its file name is neither {base} nor {base} with a version number"
+    return _owner_flaw(real)
+
+
+def _named_file(name: str, real: str, named: frozenset[str]) -> bool:
+    """Whether the agent spec names *real* as the file that *name* resolves to.
+
+    *named* holds the paths that the spec's own patterns name
+    (``platform.allowed_commands.named_program_paths``). The real path must equal one of
+    them exactly and pass every rule of :func:`_named_flaw`.
+    """
+    return real in named and _named_flaw(name, real) is None
